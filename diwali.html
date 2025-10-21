@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Happy Diwali from Amandeep</title>
+  <style>
+    html,body{height:100%;margin:0}
+    body{background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:sans-serif}
+    #overlay{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff}
+    #message{font-size:28px;letter-spacing:1px;opacity:0;transition:opacity 800ms ease, transform 800ms ease;transform:translateY(20px)}
+    canvas{position:fixed;inset:0;pointer-events:none}
+    .skip{position:fixed;right:12px;top:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);color:#fff;padding:8px 10px;border-radius:8px;font-size:13px;backdrop-filter:blur(4px)}
+  </style>
+</head>
+<body>
+  <div id="overlay">
+    <!-- Black screen initially. Fireworks come later and then message appears -->
+    <div id="message">Happy Diwali — Aman 🎆</div>
+    <button class="skip" id="skipBtn">Show fireworks</button>
+  </div>
+  <canvas id="c"></canvas>
+
+  <script>
+    // Simple fireworks animation adapted for a single-file page.
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let W = canvas.width = innerWidth;
+    let H = canvas.height = innerHeight;
+    window.addEventListener('resize',()=>{W=canvas.width=innerWidth;H=canvas.height=innerHeight});
+
+    // Particle helpers
+    function rand(min,max){return Math.random()*(max-min)+min}
+    function hue(){return Math.floor(rand(0,360))}
+
+    // Firework and particle arrays
+    const fireworks = [];
+    const particles = [];
+
+    class Firework{
+      constructor(x,y,tx,ty){
+        this.x=x;this.y=y;this.tx=tx;this.ty=ty;this.vx=(tx-x)/25;this.vy=(ty-y)/25;this.trail=[];this.done=false;this.h=hue();
+      }
+      update(){
+        this.trail.push({x:this.x,y:this.y});
+        if(this.trail.length>6) this.trail.shift();
+        this.x+=this.vx;this.y+=this.vy;this.vy+=0.05; // gravity
+        if(Math.hypot(this.x-this.tx,this.y-this.ty)<6){
+          this.explode();this.done=true;
+        }
+      }
+      explode(){
+        const count = Math.floor(rand(40,90));
+        for(let i=0;i<count;i++){
+          const ang = Math.random()*Math.PI*2;
+          const speed = rand(1,6);
+          particles.push(new Particle(this.x,this.y,Math.cos(ang)*speed,Math.sin(ang)*speed,this.h));
+        }
+      }
+      draw(){
+        ctx.beginPath();
+        for(let i=0;i<this.trail.length-1;i++){
+          const p1=this.trail[i],p2=this.trail[i+1];
+          ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);
+        }
+        ctx.strokeStyle=`hsl(${this.h} 100% 60%)`;
+        ctx.stroke();
+      }
+    }
+
+    class Particle{
+      constructor(x,y,vx,vy,h){this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.life=rand(60,110);this.age=0;this.h=h;this.size=rand(1,3);}
+      update(){this.x+=this.vx;this.y+=this.vy;this.vy+=0.02;this.vx*=0.99;this.vy*=0.99;this.age++;}
+      draw(){
+        const alpha = Math.max(0,1 - this.age/this.life);
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+        ctx.fillStyle = `hsl(${this.h} 100% 60%)`;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Launch sequence: after a delay, launch several fireworks across the sky.
+    function launchFirework(){
+      const startX = rand(W*0.2,W*0.8);
+      const startY = H + 10;
+      const tx = rand(W*0.15,W*0.85);
+      const ty = rand(H*0.1,H*0.5);
+      fireworks.push(new Firework(startX,startY,tx,ty));
+    }
+
+    let frames = 0;
+    let doneShowing = false;
+    function animate(){
+      requestAnimationFrame(animate);
+      ctx.fillStyle = 'rgba(0,0,0,0.15)';
+      ctx.fillRect(0,0,W,H);
+
+      // update fireworks
+      for(let i=fireworks.length-1;i>=0;i--){
+        fireworks[i].update();fireworks[i].draw();
+        if(fireworks[i].done) fireworks.splice(i,1);
+      }
+      // update particles
+      for(let i=particles.length-1;i>=0;i--){
+        particles[i].update();particles[i].draw();
+        if(particles[i].age>particles[i].life) particles.splice(i,1);
+      }
+
+      // periodically launch
+      if(frames%30===0 && frames<600){ launchFirework(); if(Math.random()>0.7) launchFirework(); }
+      frames++;
+
+      // when fireworks mostly done, reveal message
+      if(frames>420 && particles.length<20 && fireworks.length===0 && !doneShowing){
+        doneShowing=true; showMessage();
+      }
+    }
+
+    function showMessage(){
+      const msg = document.getElementById('message');
+      msg.style.opacity = 1;msg.style.transform = 'translateY(0)';
+      // small sparkle burst behind text
+      for(let i=0;i<3;i++){
+        const x = W/2 + rand(-60,60); const y = H/2 + rand(-20,40);
+        const h = hue();
+        for(let k=0;k<30;k++) particles.push(new Particle(x,y,Math.cos(k/5)*rand(1,4),Math.sin(k/5)*rand(1,4),h));
+      }
+    }
+
+    // Start sequence: black screen only for a short pause, then start fireworks.
+    function startSequence(){
+      // keep black for a moment (dramatic pause) then animate
+      setTimeout(()=>{
+        // gradually begin by launching a few fireworks
+        frames=0;animate();
+      },1200);
+    }
+
+    // Skip button to show fireworks immediately
+    document.getElementById('skipBtn').addEventListener('click',()=>{
+      startSequence();
+      document.getElementById('skipBtn').style.display='none';
+      // hide the overlay control area but keep black background behind canvas
+      // allow message to appear after animation
+    });
+
+    // Also start on any tap/click (useful for mobile when link is opened)
+    let started=false;
+    function beginOnInteraction(){ if(started) return; started=true; document.getElementById('skipBtn').style.display='none'; startSequence(); window.removeEventListener('click',beginOnInteraction); window.removeEventListener('touchstart',beginOnInteraction);} 
+    window.addEventListener('click',beginOnInteraction);
+    window.addEventListener('touchstart',beginOnInteraction);
+
+    // If the page is opened but user does nothing, still auto-start after 2.2s
+    setTimeout(()=>{ if(!started){ document.getElementById('skipBtn').style.display='none'; startSequence(); started=true } },2200);
+
+    // Accessibility: show message when users press Enter
+    window.addEventListener('keydown',(e)=>{ if(e.key==='Enter') beginOnInteraction(); });
+
+  </script>
+</body>
+</html>
